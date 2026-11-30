@@ -1,0 +1,31 @@
+=== DIMENSIONAL MODEL ===
+Business process : Sales
+Grain            : One row per order line (OrderItem)
+Fact             : FactSales (Quantity, UnitPrice, LineTotal) + OrderID, OrderItemID
+Dimensions       : DimDate, DimCustomer, DimProduct, DimGeography (shipping city),
+                   DimPaymentMethod, DimOrderStatus
+Keys             : Surrogate keys (IDENTITY) in dims; DateKey = YYYYMMDD; source IDs kept for lookup
+Assumptions      : "Sales" = Completed orders; NULL Email/Phone -> 'Unknown'
+
+=== SOURCE-TO-TARGET MAPPING ===
+Target Table.Column            | Source Table.Column              | Transformation                  | Load Rule
+-------------------------------|----------------------------------|---------------------------------|---------------------------
+DimCustomer.CustomerID         | Customers.CustomerID             | none                            | insert if not exists
+DimCustomer.CustomerName       | Customers.CustomerName           | TRIM                            | insert if not exists
+DimCustomer.Email / Phone      | Customers.Email / Phone          | TRIM, NULL -> 'Unknown'         | insert if not exists
+DimCustomer.CityName/CountryName| Cities.CityName / Countries.CountryName | JOIN on CityID, CountryID | insert if not exists
+DimCustomer.RegistrationDate   | Customers.RegistrationDate       | none                            | insert if not exists
+DimProduct.ProductName         | Products.ProductName             | TRIM                            | insert if not exists
+DimProduct.CategoryName        | Categories.CategoryName          | JOIN on CategoryID, TRIM        | insert if not exists
+DimProduct.CurrentUnitPrice/IsActive | Products.*                 | none                            | insert if not exists
+DimGeography.CityName/CountryName | Cities + Countries            | JOIN on CountryID, TRIM         | insert if not exists
+DimPaymentMethod.MethodName    | PaymentMethods.MethodName        | TRIM                            | insert if not exists
+DimOrderStatus.StatusName      | OrderStatuses.StatusName         | TRIM                            | insert if not exists
+DimDate.*                      | Orders.OrderDate (min..max)      | generated per day; Year/Month/Quarter/Names derived | insert if not exists
+FactSales.DateKey              | Orders.OrderDate                 | lookup DimDate.FullDate         | dims loaded first
+FactSales.CustomerKey          | Orders.CustomerID                | lookup DimCustomer              | dims loaded first
+FactSales.ProductKey           | OrderItems.ProductID             | lookup DimProduct               | dims loaded first
+FactSales.ShippingGeographyKey | Orders.ShippingCityID            | lookup DimGeography             | dims loaded first
+FactSales.PaymentMethodKey     | Orders.PaymentMethodID           | lookup DimPaymentMethod         | dims loaded first
+FactSales.StatusKey            | Orders.StatusID                  | lookup DimOrderStatus           | dims loaded first
+FactSales.Quantity/UnitPrice/LineTotal | OrderItems.Quantity/UnitPriceAtSale/LineTotal | none | one row per OrderItemID
